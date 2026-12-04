@@ -1,54 +1,27 @@
 import type { Metadata } from "next";
-import { headers } from "next/headers";
-import ShareButton from "./share-button";
+import ShareButtons from "./share-buttons";
 import {
   buildShareDescription,
   buildShareTitle,
   raceResult,
 } from "./race-result";
 
-/** 取当前请求的站点地址，保证卡片里的链接与图片都是绝对地址 */
-async function getBaseUrl() {
-  const headerList = await headers();
-  const host =
-    headerList.get("x-forwarded-host") ??
-    headerList.get("host") ??
-    "localhost:3001";
-  const protocol = headerList.get("x-forwarded-proto") ?? "https";
-  return `${protocol}://${host}`;
-}
-
-export async function generateMetadata(): Promise<Metadata> {
-  const baseUrl = await getBaseUrl();
-  const title = buildShareTitle(raceResult);
-  const description = buildShareDescription(raceResult);
-  const image = `${baseUrl}/api/og`;
-
-  return {
-    metadataBase: new URL(baseUrl),
-    title,
-    description,
-    openGraph: {
-      type: "website",
-      url: baseUrl,
-      siteName: "Racing Sim",
-      title,
-      description,
-      images: [{ url: image, width: 1200, height: 630, alt: title }],
-    },
-    twitter: {
-      card: "summary_large_image",
-      title,
-      description,
-      images: [image],
-    },
-  };
-}
+export const metadata: Metadata = {
+  title: buildShareTitle(raceResult),
+  description: buildShareDescription(raceResult),
+};
 
 export default function Home() {
   return (
-    <main>
-      <ShareButton />
+    <main className="mx-auto flex max-w-2xl flex-col gap-4 p-6">
+      <h1 className="text-2xl font-bold">{buildShareTitle(raceResult)}</h1>
+      <p className="text-sm text-neutral-500">
+        {raceResult.raceName} · {raceResult.distance} · {raceResult.going}
+      </p>
+      <p className="text-lg font-semibold">
+        模拟前四名：{raceResult.top4.map((horseNo) => `#${horseNo}`).join(" → ")}
+      </p>
+      <ShareButtons />
     </main>
   );
 }
