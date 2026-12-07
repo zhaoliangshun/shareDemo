@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import qrcode from "qrcode-generator";
 import {
   NativeShareButton,
   NativeShareIcon,
@@ -22,8 +23,52 @@ function trackShare(event: string, params: Record<string, string | number>) {
   console.info("[share]", event, params);
 }
 
+/**
+ * 在图片右下角绘制结果页二维码。
+ *
+ * 为什么必须烙进图片里：微信的分享通道只接收图片文件，会丢弃 text/url
+ * （Web Share 规范允许平台在带 files 时忽略文字与链接）。
+ * 把链接做成二维码后，即使只分享到一张图，用户长按识别仍能跳转结果页。
+ */
+function drawQrCode(ctx: CanvasRenderingContext2D, url: string) {
+  const qr = qrcode(0, "M"); // 0 = 按内容自动选版本；M 级纠错可容忍轻微压缩损伤
+  qr.addData(url);
+  qr.make();
+
+  const size = 160; // 二维码边长（px）
+  const modules = qr.getModuleCount();
+  const cell = size / modules;
+  const qrLeft = 992;
+  const qrTop = 440;
+
+  // 白色底板：深色背景下必须衬白，微信长按识别才稳定
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(qrLeft - 8, qrTop - 8, size + 16, size + 16);
+
+  // 逐格绘制黑色模块（按整数像素取整，避免模块边缘发虚）
+  ctx.fillStyle = "#04110d";
+  for (let row = 0; row < modules; row++) {
+    for (let col = 0; col < modules; col++) {
+      if (!qr.isDark(row, col)) continue;
+      ctx.fillRect(
+        qrLeft + Math.round(col * cell),
+        qrTop + Math.round(row * cell),
+        Math.ceil(cell),
+        Math.ceil(cell),
+      );
+    }
+  }
+
+  // 二维码左侧提示文案（18px：聊天缩略图下仍保持可读）
+  ctx.fillStyle = "#d1fae5";
+  ctx.font = `600 18px ${FONT}`;
+  ctx.textAlign = "right";
+  ctx.fillText("扫码查看完整模拟结果", qrLeft - 28, qrTop + size / 2 + 6);
+  ctx.textAlign = "left";
+}
+
 /** 在离屏 canvas 上绘制定制的 crossing line 分享图 */
-function drawCrossingLine(ctx: CanvasRenderingContext2D) {
+function drawCrossingLine(ctx: CanvasRenderingContext2D, url: string) {
   const { meeting, raceNumber, raceName, distance, going, top4 } = raceResult;
 
   const gradient = ctx.createLinearGradient(0, 0, IMAGE_WIDTH, IMAGE_HEIGHT);
@@ -83,6 +128,9 @@ function drawCrossingLine(ctx: CanvasRenderingContext2D) {
   ctx.fillStyle = "#94a3b8";
   ctx.font = `400 14px ${FONT}`;
   ctx.fillText("18+ · 理性博彩，量力而行 · Play responsibly", 56, 588);
+
+  // 结果页二维码（微信只拿得到图片时的回跳入口）
+  drawQrCode(ctx, url);
 }
 
 const subscribe = () => () => {};
@@ -95,6 +143,9 @@ export default function ShareResult() {
   const [imageFile, setImageFile] = useState<File | null>(null);
 
   useEffect(() => {
+    // 链接没就绪前不生成图片（二维码内容依赖当前页面地址）
+    if (!url) return;
+
     const canvas = document.createElement("canvas");
     canvas.width = IMAGE_WIDTH;
     canvas.height = IMAGE_HEIGHT;
@@ -102,22 +153,19 @@ export default function ShareResult() {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    drawCrossingLine(ctx);
+    drawCrossingLine(ctx, url);
 
-    // 提前转成 File：点击分享时不能再 await，否则会丢失用户手势
-    canvas.toBlob(
-      (blob) => {
-        if (!blob) return;
-        setImageFile(
-          new File([blob], `crossing-line-race-${raceResult.raceNumber}.jpg`, {
-            type: "image/jpeg",
-          }),
-        );
-      },
-      "image/jpeg",
-      0.92,
-    );
-  }, []);
+    // 提前转成 File：点击分享时不能再 await，否则会丢失用户手势。
+    // 用 PNG 而不是 JPEG：二维码模块边缘无损，长按识别更稳。
+    canvas.toBlob((blob) => {
+      if (!blob) return;
+      setImageFile(
+        new File([blob], `crossing-line-race-${raceResult.raceNumber}.png`, {
+          type: "image/png",
+        }),
+      );
+    }, "image/png");
+  }, [url]);
 
   function handleShareResult(result: NativeShareResult) {
     // 原生分享面板无法得知用户最终选了哪个渠道，这里只能记录结果
