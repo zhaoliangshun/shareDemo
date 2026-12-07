@@ -27,19 +27,6 @@ export function buildShareTitle(result: RaceResult) {
   return `${result.meeting} · Race ${result.raceNumber}`;
 }
 
-/** 分享正文：赛事信息 + 前四名 + 结果链接 + 责任博彩提示 */
-export function buildShareText(result: RaceResult, url: string) {
-  const top4 = result.top4.map((horseNo) => `#${horseNo}`).join(" → ");
-
-  return [
-    `${result.meeting} · Race ${result.raceNumber}`,
-    `${result.raceName} · ${result.distance} · ${result.going}`,
-    `模拟前四名：${top4}`,
-    `查看完整模拟结果：${url}`,
-    RESPONSIBLE_GAMBLING_MESSAGE,
-  ].join("\n");
-}
-
 /** 页面 description / 分享卡片描述 */
 export function buildShareDescription(result: RaceResult) {
   const top4 = result.top4.map((horseNo) => `#${horseNo}`).join(" → ");
